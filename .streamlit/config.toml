@@ -3,3 +3,7 @@
 # Sem as opções de desenvolvedor (entre elas o botão "Deploy"); o menu ⋮ (tema, recarregar)
 # continua. O seletor de usuário fica no canto superior esquerdo (CSS em ui/app.py).
 toolbarMode = "viewer"
+
+[server]
+# Não tenta abrir o navegador ao iniciar (no WSL2 o `gio` falha com "Operation not supported").
+headless = true
