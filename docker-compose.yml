@@ -1,0 +1,42 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: lma
+      POSTGRES_PASSWORD: lma
+      POSTGRES_DB: lma
+    ports:
+      - "5432:5432"
+    volumes:
+      - lma_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lma -d lma"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # O app em contêiner. Fica atrás de um perfil: "docker compose up -d" sobe só o banco
+  # (para rodar o app no seu ambiente Python); o app sobe com
+  # "docker compose --profile app up --build" e fica em http://localhost:8501.
+  app:
+    profiles: [app]
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Dentro da rede do compose o banco é o serviço "db", não localhost.
+      DATABASE_URL: postgresql+psycopg://lma:lma@db:5432/lma
+    # Provedores e chaves, se houver um .env (ele é opcional).
+    env_file:
+      - path: .env
+        required: false
+    # Para alcançar o LM Studio ou o Ollama do computador: aponte CHAT_BASE_URL e
+    # EMBED_BASE_URL para http://host.docker.internal:<porta>/v1 (veja .env.example).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8501:8501"
+
+volumes:
+  lma_pgdata:

@@ -1,0 +1,5 @@
+# Lido quando o app roda a partir da raiz do repositório (streamlit run src/lma/ui/app.py).
+[client]
+# Sem as opções de desenvolvedor (entre elas o botão "Deploy"); o menu ⋮ (tema, recarregar)
+# continua. O seletor de usuário fica no canto superior esquerdo (CSS em ui/app.py).
+toolbarMode = "viewer"

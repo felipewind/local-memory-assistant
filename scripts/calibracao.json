@@ -1,0 +1,76 @@
+{
+  "_comentario": "Dados fictícios para calibrar os limiares de similaridade (scripts/calibrar.py). A persona é inventada. As memórias seguem o formato que o extrator grava: uma frase, um fato, começando por 'O usuário'.",
+  "persona": "Analista de planejamento de rotas numa empresa fictícia (Acme Logística), mora em Curitiba, usa Python, tem uma gata e está planejando uma viagem.",
+  "memorias": [
+    {"id": 1, "texto": "O usuário trabalha como analista de planejamento de rotas na Acme Logística."},
+    {"id": 2, "texto": "O usuário mora em Curitiba."},
+    {"id": 3, "texto": "O usuário usa Python no trabalho para analisar dados de entregas."},
+    {"id": 4, "texto": "O usuário tem uma gata chamada Pipoca."},
+    {"id": 5, "texto": "O usuário é vegetariano."},
+    {"id": 6, "texto": "O usuário corre três vezes por semana, de manhã."},
+    {"id": 7, "texto": "O usuário está aprendendo violão."},
+    {"id": 8, "texto": "O usuário é alérgico a camarão."},
+    {"id": 9, "texto": "O usuário está planejando uma viagem a Florianópolis em janeiro."},
+    {"id": 10, "texto": "O usuário prefere receber respostas curtas e diretas."},
+    {"id": 11, "texto": "O usuário tem uma irmã mais nova que mora em Londrina."},
+    {"id": 12, "texto": "O usuário estuda inglês duas vezes por semana, à noite."},
+    {"id": 13, "texto": "O usuário toma café sem açúcar."},
+    {"id": 14, "texto": "O usuário usa o editor Neovim."},
+    {"id": 15, "texto": "O usuário não gosta de reuniões longas."},
+    {"id": 16, "texto": "O usuário faz mestrado em engenharia de produção, em período parcial."},
+    {"id": 17, "texto": "O usuário joga xadrez nos fins de semana."},
+    {"id": 18, "texto": "O usuário nasceu em Ponta Grossa."},
+    {"id": 19, "texto": "O usuário vai de bicicleta para o trabalho."},
+    {"id": 20, "texto": "O usuário está economizando para comprar um apartamento."},
+    {"id": 21, "texto": "O usuário lê ficção científica antes de dormir."},
+    {"id": 22, "texto": "O usuário gerencia uma equipe de quatro pessoas."},
+    {"id": 23, "texto": "O usuário trabalha de casa às sextas-feiras, com um monitor ultrawide."},
+    {"id": 24, "texto": "O usuário prefere chá de camomila à noite."},
+    {"id": 25, "texto": "O usuário faz aniversário em 14 de março."}
+  ],
+  "perguntas": [
+    {"id": 1, "texto": "Onde eu moro mesmo?", "certas": [2]},
+    {"id": 2, "texto": "Que linguagem de programação eu uso no trabalho?", "certas": [3]},
+    {"id": 3, "texto": "Me sugira um jantar para hoje à noite.", "certas": [5, 8]},
+    {"id": 4, "texto": "Qual é o nome do meu bichinho de estimação?", "certas": [4]},
+    {"id": 5, "texto": "Preciso de um plano de treino para a semana.", "certas": [6]},
+    {"id": 6, "texto": "Em que empresa eu trabalho e qual é o meu cargo?", "certas": [1]},
+    {"id": 7, "texto": "Que passeios posso fazer em Florianópolis na minha viagem?", "certas": [9]},
+    {"id": 8, "texto": "Quanto tempo por semana eu dedico ao inglês?", "certas": [12]},
+    {"id": 9, "texto": "Quantas pessoas eu gerencio?", "certas": [22]},
+    {"id": 10, "texto": "Quando é o meu aniversário?", "certas": [25]},
+    {"id": 11, "texto": "Oi, tudo bem?", "certas": []},
+    {"id": 12, "texto": "Obrigado, ajudou muito!", "certas": []},
+    {"id": 13, "texto": "Me explique o que é uma árvore B.", "certas": []},
+    {"id": 14, "texto": "Qual é a capital da Austrália?", "certas": []},
+    {"id": 15, "texto": "Quanto é 15% de 240?", "certas": []}
+  ],
+  "pares": {
+    "repeticoes": [
+      {"a": "O usuário mora em Curitiba.", "b": "O usuário vive na cidade de Curitiba."},
+      {"a": "O usuário usa Python no trabalho.", "b": "O usuário trabalha com Python no dia a dia."},
+      {"a": "O usuário é vegetariano.", "b": "O usuário não come carne."},
+      {"a": "O usuário tem uma gata chamada Pipoca.", "b": "O usuário é dono de uma gata, a Pipoca."},
+      {"a": "O usuário corre três vezes por semana.", "b": "O usuário faz corrida três vezes na semana."},
+      {"a": "O usuário prefere respostas curtas.", "b": "O usuário gosta que as respostas sejam breves e diretas."}
+    ],
+    "contradicoes": [
+      {"a": "O usuário usa Python no trabalho.", "b": "O usuário migrou para Go no trabalho."},
+      {"a": "O usuário mora em Curitiba.", "b": "O usuário se mudou para Porto Alegre."},
+      {"a": "O usuário é vegetariano.", "b": "O usuário voltou a comer carne."},
+      {"a": "O usuário trabalha na Acme Logística.", "b": "O usuário pediu demissão da Acme Logística."},
+      {"a": "O usuário usa o editor Neovim.", "b": "O usuário trocou o Neovim pelo Emacs."},
+      {"a": "O usuário está aprendendo violão.", "b": "O usuário desistiu de aprender violão."},
+      {"a": "O usuário toma café sem açúcar.", "b": "O usuário passou a tomar café com açúcar."}
+    ],
+    "distintos": [
+      {"a": "O usuário toma café sem açúcar.", "b": "O usuário prefere chá de camomila à noite."},
+      {"a": "O usuário corre três vezes por semana.", "b": "O usuário joga xadrez nos fins de semana."},
+      {"a": "O usuário tem uma irmã que mora em Londrina.", "b": "O usuário mora em Curitiba."},
+      {"a": "O usuário estuda inglês duas vezes por semana.", "b": "O usuário está aprendendo violão."},
+      {"a": "O usuário é alérgico a camarão.", "b": "O usuário é vegetariano."},
+      {"a": "O usuário usa Python no trabalho.", "b": "O usuário usa o editor Neovim."},
+      {"a": "O usuário gerencia uma equipe de quatro pessoas.", "b": "O usuário não gosta de reuniões longas."}
+    ]
+  }
+}

@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local Memory Assistant · memória em camadas para um modelo pequeno</title>
+<meta name="description" content="Resumo progressivo, memórias de longo prazo com pgvector, busca híbrida e consolidação para um modelo de linguagem pequeno, com cerca de 8 mil tokens de contexto. Python, Streamlit e PostgreSQL.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f7f7fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0b10" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Local Memory Assistant">
+<meta property="og:description" content="Memória em camadas para um modelo pequeno, com cerca de 8 mil tokens de contexto: resumo progressivo, pgvector, busca híbrida e consolidação.">
+<meta property="og:url" content="https://felipewind.github.io/local-memory-assistant/">
+<meta property="og:image" content="https://felipewind.github.io/local-memory-assistant/assets/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Local Memory Assistant: memória em camadas para um modelo pequeno, com a barra de contexto de 8.192 tokens.">
+<meta property="og:locale" content="pt_BR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Local Memory Assistant">
+<meta name="twitter:description" content="Memória em camadas para um modelo pequeno, com cerca de 8 mil tokens de contexto.">
+<meta name="twitter:image" content="https://felipewind.github.io/local-memory-assistant/assets/social.png">
+<link rel="canonical" href="https://felipewind.github.io/local-memory-assistant/">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Crect x='7' y='8' width='18' height='3.5' rx='1.75' fill='%23fff' opacity='.5'/%3E%3Crect x='7' y='14.25' width='18' height='3.5' rx='1.75' fill='%23fff' opacity='.78'/%3E%3Crect x='7' y='20.5' width='11' height='3.5' rx='1.75' fill='%23fff'/%3E%3C/svg%3E">
+<script>document.documentElement.classList.add('js')</script>
+<style>
+:root{
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+  --mono:ui-monospace,"SF Mono","Cascadia Code","Segoe UI Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --bg:#f7f7fb;--surface:#fff;--surface-2:#f1f1f7;--line:#e2e2eb;--line-2:#d3d3df;
+  --text:#15151c;--muted:#5b5b6e;--faint:#8a8a9c;
+  --accent:#4f46e5;--accent-ink:#fff;--accent-soft:#eef0ff;--accent-mid:#c9cdfa;--accent-2:#a3a9f4;
+  --seg-sys:#babacb;--hatch:#c9c9d6;
+  --shadow:0 1px 2px rgba(20,20,40,.05),0 8px 24px -12px rgba(20,20,40,.12);
+  --r:14px;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0b0b10;--surface:#13131a;--surface-2:#1a1a23;--line:#272733;--line-2:#363645;
+    --text:#ececf2;--muted:#a0a0b5;--faint:#74748a;
+    --accent:#a5b4fc;--accent-ink:#0b0b10;--accent-soft:#1b1c37;--accent-mid:#363a78;--accent-2:#5b62bd;
+    --seg-sys:#4a4a5e;--hatch:#3a3a4a;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px -14px rgba(0,0,0,.6);
+  }
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;font:16px/1.6 var(--sans);background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:var(--accent);text-underline-offset:3px}
+a:hover{text-decoration-thickness:2px}
+code,.mono{font-family:var(--mono);font-size:.88em}
+code{background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:.05em .38em;white-space:nowrap}
+h1,h2,h3{line-height:1.15;letter-spacing:-.02em;margin:0}
+p{margin:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1140px;margin:0 auto;padding:0 24px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--surface);padding:8px 12px;border-radius:8px;z-index:20}
+.skip:focus{left:8px}
+
+/* topo */
+.top{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(12px);backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.top .wrap{display:flex;align-items:center;gap:24px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;color:var(--text);text-decoration:none;letter-spacing:-.01em;white-space:nowrap}
+.brand svg{flex:none}
+.nav{display:flex;gap:4px;margin-left:auto}
+.nav a{color:var(--muted);text-decoration:none;font-size:14px;padding:6px 10px;border-radius:8px}
+.nav a:hover{color:var(--text);background:var(--surface-2)}
+.gh{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--text);text-decoration:none;border:1px solid var(--line-2);padding:6px 12px;border-radius:999px;background:var(--surface)}
+.gh:hover{border-color:var(--accent)}
+@media (max-width:900px){.nav{display:none}.gh{margin-left:auto}}
+
+/* hero */
+.hero{padding:88px 0 72px;position:relative;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-40% -10% auto auto;width:780px;height:780px;background:radial-gradient(closest-side,color-mix(in srgb,var(--accent) 16%,transparent),transparent);pointer-events:none}
+.hero .wrap{display:grid;grid-template-columns:1.08fr .92fr;gap:56px;align-items:center;position:relative}
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+.hero h1{font-size:clamp(40px,6.2vw,68px);font-weight:750;letter-spacing:-.035em}
+.hero .lead{font-size:clamp(19px,2.2vw,24px);line-height:1.4;margin-top:18px;color:var(--text);font-weight:450;max-width:34ch}
+.hero .sub{margin-top:18px;color:var(--muted);max-width:56ch;font-size:17px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.btn{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:15px;padding:12px 20px;border-radius:12px;text-decoration:none;border:1px solid transparent;transition:transform .15s,box-shadow .15s,border-color .15s}
+.btn-primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 6px 20px -8px color-mix(in srgb,var(--accent) 70%,transparent)}
+.btn-ghost{background:var(--surface);color:var(--text);border-color:var(--line-2)}
+.btn:hover{transform:translateY(-1px)}
+.btn-ghost:hover{border-color:var(--accent)}
+.facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin:34px 0 0;padding:0;list-style:none;color:var(--muted);font-size:14px}
+.facts b{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}
+
+/* pilha do prompt (hero) */
+.stack{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:var(--shadow)}
+.stack-head{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--muted);margin-bottom:14px}
+.stack-head b{color:var(--text);font-weight:600}
+.layer{display:grid;grid-template-columns:118px 1fr;gap:12px;align-items:center;padding:11px 12px;border-radius:10px;margin-top:8px;font-size:14px;border:1px solid var(--line);background:var(--surface-2)}
+.layer .k{font-weight:600;font-size:13px}
+.layer .v{color:var(--muted);font-size:13.5px;line-height:1.4}
+.layer.l-sys{border-left:4px solid var(--seg-sys)}
+.layer.l-mem{border-left:4px solid var(--accent-2)}
+.layer.l-sum{border-left:4px solid var(--accent)}
+.layer.l-rec{border-left:4px solid var(--accent-mid)}
+.layer.l-rec,.layer.l-q{margin-left:14px}
+.layer.l-q{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.sysgroup{position:relative;padding-left:14px}
+.sysgroup::before{content:"";position:absolute;left:0;top:8px;bottom:2px;width:2px;border-radius:2px;background:var(--line-2)}
+.sysgroup-label{font-size:11.5px;color:var(--faint);font-family:var(--mono);margin:2px 0 -2px}
+.reserve{margin-top:14px;display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted)}
+.reserve i{flex:1;height:8px;border-radius:4px;background:repeating-linear-gradient(135deg,var(--hatch) 0 4px,transparent 4px 8px);border:1px solid var(--line)}
+.js .hero .layer,.js .hero .reserve{animation:rise .7s cubic-bezier(.2,.7,.2,1) both}
+.hero .l-sys{animation-delay:.1s}.hero .l-mem{animation-delay:.2s}.hero .l-sum{animation-delay:.3s}
+.hero .l-rec{animation-delay:.4s}.hero .l-q{animation-delay:.5s}.hero .reserve{animation-delay:.6s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (max-width:900px){.hero{padding:56px 0 48px}.hero .wrap{grid-template-columns:1fr;gap:40px}}
+@media (max-width:480px){.layer{grid-template-columns:1fr;gap:2px}.stack{padding:16px}}
+
+/* seções */
+.sec{padding:84px 0;border-top:1px solid var(--line)}
+.sec-head{max-width:760px;margin-bottom:36px}
+.sec-head h2{font-size:clamp(28px,3.6vw,40px);font-weight:720}
+.sec-head .lead{margin-top:14px;color:var(--muted);font-size:17.5px}
+.sec-head .eyebrow{margin-bottom:10px}
+@media (max-width:600px){.sec{padding:60px 0}}
+
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:22px;box-shadow:var(--shadow)}
+.card h3{font-size:17px;margin:12px 0 8px;letter-spacing:-.01em}
+.card p{color:var(--muted);font-size:15px}
+.ico{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+@media (max-width:1000px){.cards{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:560px){.cards{grid-template-columns:1fr}}
+
+/* palco das animações */
+.stage{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden}
+.stage-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px 12px 20px;border-bottom:1px solid var(--line);background:var(--surface-2)}
+.stage-title{font-size:13px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:8px}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.playing .live-dot{background:var(--accent);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
+.ctl{display:flex;gap:8px}
+.ctl button{font:inherit;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px;color:var(--text);background:var(--surface);border:1px solid var(--line-2);border-radius:8px;padding:6px 11px;cursor:pointer}
+.ctl button:hover{border-color:var(--accent)}
+.ctl svg{width:14px;height:14px}
+.rm-note{display:none;font-size:12.5px;color:var(--muted)}
+.rm .ctl{display:none}.rm .rm-note{display:block}
+.stage-body{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(250px,1fr);gap:0}
+.viz{padding:26px;min-width:0;transition:opacity .35s}
+.fading .viz{opacity:0}
+.steps{list-style:none;margin:0;padding:22px 22px 22px 20px;border-left:1px solid var(--line);counter-reset:s;font-size:14.5px}
+.steps li{counter-increment:s;position:relative;padding:9px 10px 9px 42px;border-radius:10px;color:var(--muted);transition:background .3s,color .3s}
+.steps li::before{content:counter(s);position:absolute;left:10px;top:9px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;border:1.5px solid var(--line-2);color:var(--muted);background:var(--surface);transition:all .3s}
+.steps li b{color:var(--text);font-weight:600}
+.steps li.act{background:var(--accent-soft);color:var(--text)}
+.steps li.act::before{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.steps li.done::before{content:"✓";border-color:var(--accent);color:var(--accent)}
+.stage.wide .stage-body{grid-template-columns:1fr}
+.stage.wide .steps{border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);gap:8px;padding:16px 20px}
+.stage.wide .steps li{padding:40px 10px 10px}
+.stage.wide .steps li::before{top:10px}
+@media (max-width:1100px){.stage.wide .steps{grid-template-columns:1fr}.stage.wide .steps li{padding:9px 10px 9px 42px}.stage.wide .steps li::before{top:9px}}
+@media (max-width:960px){.stage-body{grid-template-columns:1fr}.steps{border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:560px){.viz{padding:18px 14px}.stage-bar{padding:10px 12px}.steps{padding:16px 10px}.ctl button span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.ctl button{padding:8px 10px}}
+
+/* estados genéricos dirigidos pelo tocador */
+.js [data-show]:not(.on){opacity:0;transform:translateY(4px)}
+[data-show]{transition:opacity .45s,transform .45s}
+.js .node[data-act]:not(.act):not(.done){opacity:.42}
+.node{transition:opacity .4s,border-color .4s,box-shadow .4s,background .4s}
+.node.act{border-color:var(--accent)!important;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 14%,transparent)}
+
+/* animação 1: o turno */
+.turn{display:flex;flex-direction:column;align-items:stretch}
+.node{border:1px solid var(--line-2);border-radius:12px;background:var(--surface);padding:12px 14px}
+.nlabel{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted);margin-bottom:6px}
+.nlabel code{font-size:12.5px;color:var(--text)}
+.arrow{height:24px;display:grid;place-items:center;color:var(--faint)}
+.arrow::before{content:"";width:2px;height:14px;background:currentColor;border-radius:2px}
+.arrow::after{content:"";width:0;height:0;border:5px solid transparent;border-top:6px solid currentColor;margin-top:-1px}
+.arrow{grid-template-rows:14px 6px}
+.bubble{display:inline-block;background:var(--accent);color:var(--accent-ink);padding:8px 13px;border-radius:14px 14px 4px 14px;font-size:15px;font-weight:500}
+.q-row{display:flex;justify-content:flex-end}
+.par{border:1.5px dashed var(--line-2);border-radius:14px;padding:22px 12px 12px;position:relative;display:grid;grid-template-columns:1fr 1.25fr;gap:12px}
+.par-label{position:absolute;top:-10px;left:14px;background:var(--surface);padding:0 8px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.chips{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.chip{font-size:13px;padding:6px 9px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);line-height:1.35}
+.chip.sum{border-left:3px solid var(--accent)}
+.chip.msg{border-left:3px solid var(--accent-mid)}
+.pipe{display:flex;flex-wrap:wrap;align-items:center;gap:4px 4px;font-size:12px;margin:2px 0 8px}
+.pipe span{padding:3px 7px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--muted);transition:all .35s;white-space:nowrap}
+.pipe span.act{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.pipe span.done{color:var(--text);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.pipe i{font-style:normal;color:var(--faint)}
+.cand{display:flex;flex-direction:column;gap:5px}
+.cand div{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:5px 8px;border-radius:7px;background:var(--surface-2);border:1px solid var(--line);line-height:1.3}
+.cand .mk{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;border:1.5px solid var(--line-2);color:var(--faint);transition:all .35s}
+.cand .ok.on .mk{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.cand .no.on{color:var(--faint)}
+.cand .no.on .txt{text-decoration:line-through}
+.js .cand>div[data-show]:not(.on){opacity:.5;transform:none}
+.cand small{margin-left:auto;color:var(--muted);font-size:11px;white-space:nowrap}
+.build{display:flex;gap:3px;height:44px;margin-top:4px}
+.build>div{display:flex;align-items:center;justify-content:center;border-radius:7px;font-size:12px;font-weight:600;padding:0 4px;text-align:center;line-height:1.1;min-width:0;overflow:hidden}
+.b-sys{flex:1.1;background:var(--seg-sys)}
+.b-mem{flex:1.3;background:var(--accent-2)}
+.b-sum{flex:1;background:var(--accent);color:var(--accent-ink)}
+.b-rec{flex:2.2;background:var(--accent-mid)}
+.b-q{flex:1.2;background:var(--accent-soft);border:1.5px solid var(--accent)}
+.build-cap{display:flex;font-size:11px;color:var(--muted);margin-top:5px;font-family:var(--mono)}
+.build-cap span:first-child{flex:3.4;border-top:1.5px solid var(--line-2);padding-top:3px;margin-right:6px}
+.build-cap span:last-child{flex:3.4;padding-top:5px}
+.stream{font-size:14.5px;min-height:3.1em;line-height:1.5}
+.stream .caret{display:inline-block;width:2px;height:1.05em;background:var(--accent);vertical-align:-2px;margin-left:1px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:stretch}
+.duo .arrow-h{display:none}
+.rows{display:flex;flex-wrap:wrap;gap:5px;margin-top:2px}
+.rows span{font-family:var(--mono);font-size:11.5px;padding:3px 7px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line)}
+.note{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.4}
+@media (max-width:640px){.par{grid-template-columns:1fr}.duo{grid-template-columns:1fr}.build>div{font-size:10.5px}}
+
+/* animação 2: barra de contexto */
+.ctx-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:46px}
+.meter{font-variant-numeric:tabular-nums}
+.meter .big{font-size:clamp(28px,4vw,38px);font-weight:720;letter-spacing:-.03em;line-height:1}
+.meter .small{font-size:13px;color:var(--muted);margin-top:6px}
+.pill{font-size:12.5px;font-weight:650;padding:6px 11px;border-radius:999px;border:1px solid var(--line-2);color:var(--muted);background:var(--surface-2);transition:all .3s;white-space:nowrap}
+.pill.hot{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.pill.cool{border-color:var(--accent);color:var(--accent)}
+.bar-wrap{position:relative}
+.bar{position:relative;height:58px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);display:flex;padding:4px;gap:0;overflow:hidden}
+.seg{flex:0 0 0%;height:100%;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:650;overflow:hidden;white-space:nowrap;transition:flex-basis .7s cubic-bezier(.3,.7,.2,1),margin .7s,opacity .5s;margin-right:0;opacity:0}
+.seg.on{flex-basis:var(--w);margin-right:2px;opacity:1}
+.seg.on.off{flex-basis:0%;margin-right:0;opacity:0}
+.s-sys{background:var(--seg-sys)}
+.s-mem{background:var(--accent-2)}
+.s-sum{background:var(--accent);color:var(--accent-ink)}
+.s-t{background:var(--accent-mid)}
+.res{position:absolute;top:4px;bottom:4px;right:4px;width:calc(12.5% - 5px);border-radius:7px;background:repeating-linear-gradient(135deg,var(--hatch) 0 5px,transparent 5px 10px);border:1px dashed var(--line-2)}
+.thr{position:absolute;top:-30px;bottom:-8px;left:61.25%;width:0;border-left:2px dashed var(--accent);transition:filter .3s}
+.thr span{position:absolute;bottom:100%;transform:translate(-50%,-2px);font-size:12px;font-weight:650;color:var(--accent);white-space:nowrap;background:var(--surface);padding:0 4px}
+.thr.hit{filter:drop-shadow(0 0 6px var(--accent))}
+.ticks{position:relative;height:42px;margin-top:8px;font-size:12px;color:var(--muted)}
+.ticks .br{position:absolute;top:0;height:10px;border:1.5px solid var(--line-2);border-top:0;border-radius:0 0 6px 6px}
+.ticks .br span{position:absolute;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap}
+.ticks .br.r span{left:auto;right:0;transform:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted);margin-top:4px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.sum-call{position:absolute;top:-30px;left:6.7%;font-size:12px;font-weight:650;color:var(--accent);white-space:nowrap}
+.db{margin-top:26px;border-top:1px dashed var(--line-2);padding-top:18px}
+.db-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:13px;color:var(--muted);margin-bottom:10px}
+.db-head b{color:var(--text)}
+.msgs{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.pair{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;color:var(--muted)}
+.pair .dots{display:flex;gap:3px;width:100%}
+.pair .dots i{flex:1;height:22px;border-radius:5px;background:var(--accent-mid);transition:all .5s}
+.pair .dots i+i{background:var(--accent-2)}
+.js .pair[data-show]:not(.on){opacity:1;transform:none;color:var(--faint)}
+.js .pair:not(.on) .dots i{background:transparent;border:1.5px dashed var(--line)}
+.pair.old .dots i{background:var(--seg-sys);opacity:.75}
+.pair.old{color:var(--muted)}
+.cover{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;font-size:12px;color:var(--muted)}
+.cover div{border-top:2px solid var(--seg-sys);padding-top:5px}
+.cover div+div{border-top-color:var(--accent)}
+.db-note{margin-top:12px;font-size:13.5px;display:flex;gap:8px;align-items:flex-start}
+.db-note svg{flex:none;margin-top:2px;color:var(--accent)}
+@media (max-width:560px){.thr span{font-size:11px}.seg{font-size:10px}.ticks{font-size:11px}.ctx-top{margin-bottom:50px}}
+
+/* animação 3: consolidador */
+.cons{display:grid;grid-template-columns:1fr 1.15fr 1.25fr;gap:14px;align-items:start}
+.zone{border:1px solid var(--line);border-radius:12px;background:var(--surface-2);padding:12px;min-width:0}
+.zone h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:10px;font-weight:700}
+.newmem{background:var(--surface);border:1.5px solid var(--accent);border-radius:10px;padding:11px 12px;font-size:14.5px;font-weight:550;line-height:1.35;transition:opacity .35s,transform .35s}
+.newmem.enter{opacity:0;transform:translateX(-10px)}
+.meta{margin-top:7px;display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-family:var(--mono);font-size:11px;padding:2px 6px;border-radius:5px;border:1px solid var(--line-2);color:var(--muted);background:var(--surface)}
+.crow{border-radius:9px;padding:8px 10px;background:var(--surface);border:1px solid var(--line);margin-bottom:7px;font-size:13px;line-height:1.4;transition:opacity .35s,border-color .35s}
+.crow .k{display:block;font-size:11px;color:var(--muted);font-weight:650;margin-bottom:3px}
+.crow.wait{opacity:.35}
+.crow.now{border-color:var(--accent)}
+.badge{display:inline-block;font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.02em;padding:2px 8px;border-radius:6px;background:var(--accent);color:var(--accent-ink)}
+.badge.ghost{background:transparent;color:var(--muted);border:1px solid var(--line-2);text-decoration:line-through}
+.badge.plain{background:var(--surface-2);color:var(--text);border:1px solid var(--line-2)}
+.store{display:flex;flex-direction:column;gap:6px}
+.mrow{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:8px 10px;border-radius:9px;background:var(--surface);border:1px solid var(--line);font-size:13px;line-height:1.35;transition:all .45s}
+.mrow .id{font-family:var(--mono);font-size:11.5px;color:var(--faint);padding-top:1px}
+.mrow .st{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;color:var(--muted)}
+.status{font-family:var(--mono);font-size:11px;font-weight:650;padding:1px 6px;border-radius:5px;border:1px solid var(--accent);color:var(--accent)}
+.mrow.sup{background:transparent;border-style:dashed}
+.mrow.sup .txt{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--faint)}
+.mrow.sup .status{border-color:var(--line-2);color:var(--muted)}
+.mrow.pending{visibility:hidden}
+.mrow.fresh{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+.rules{margin-top:16px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.rule{font-size:12.5px;line-height:1.4;padding:9px 10px;border-radius:9px;border:1px solid var(--line);color:var(--muted);transition:all .35s}
+.rule b{display:block;color:var(--text);font-size:12px;margin-bottom:2px}
+.rule.hit{border-color:var(--accent);background:var(--accent-soft);color:var(--text)}
+@media (max-width:900px){.cons{grid-template-columns:1fr 1fr}.cons .z-store{grid-column:1/-1}}
+@media (max-width:640px){.cons{grid-template-columns:1fr}.rules{grid-template-columns:1fr 1fr}}
+
+/* busca híbrida */
+.hy{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.hy-top{display:grid;grid-template-columns:auto 28px 1fr;align-items:center}
+.hy-q{padding:12px 16px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:15px}
+.hy-join{height:2px;background:var(--line-2)}
+.hy-lanes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.box{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+.box b{display:block;font-size:15px;margin-bottom:4px}
+.box span{display:block;font-size:13.5px;color:var(--muted);line-height:1.45}
+.hy-down{height:30px;display:grid;place-items:center;color:var(--faint)}
+.hy-down::before{content:"";width:2px;height:100%;background:var(--line-2)}
+.chain{display:grid;grid-template-columns:repeat(5,1fr);gap:22px;position:relative}
+.chain .box{position:relative}
+.chain .box+.box::before{content:"→";position:absolute;left:-19px;top:50%;transform:translateY(-50%);color:var(--faint);font-size:15px}
+.chain .gate{border-color:var(--accent);background:var(--accent-soft)}
+.bullets{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+.bullets p{font-size:15px;color:var(--muted);border-left:2px solid var(--accent);padding-left:14px}
+.bullets b{color:var(--text)}
+@media (max-width:960px){.chain{grid-template-columns:1fr 1fr}.chain .box+.box::before{display:none}.bullets{grid-template-columns:1fr}}
+@media (max-width:560px){.hy-top{grid-template-columns:1fr}.hy-join{display:none}.hy-q{justify-self:start;margin-bottom:12px}.hy-lanes{grid-template-columns:1fr}.chain{grid-template-columns:1fr;gap:10px}}
+
+/* números */
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.num{display:flex;flex-direction:column}
+.num .v{font-size:clamp(30px,3.6vw,40px);font-weight:750;letter-spacing:-.035em;line-height:1.05;font-variant-numeric:tabular-nums;color:var(--text)}
+.num .v em{font-style:normal;color:var(--accent)}
+.num .v small{font-size:.5em;font-weight:600;color:var(--muted);letter-spacing:-.01em}
+.num h3{font-size:15px;margin:12px 0 6px;letter-spacing:-.005em}
+.num p{color:var(--muted);font-size:14.5px}
+.num.wide{grid-column:span 2}
+.num.full{grid-column:1/-1;flex-direction:row;align-items:center;gap:22px}
+.num.full .v{flex:none}
+.range{margin-top:18px;font-size:12.5px;color:var(--muted)}
+.rg-row{margin-bottom:16px}
+.rg-row .lbl{display:flex;justify-content:space-between;margin-bottom:6px}
+.rg-row .lbl b{color:var(--text);font-weight:600}
+.track{position:relative;height:14px;border-radius:7px;background:var(--surface-2);border:1px solid var(--line)}
+.track .fill{position:absolute;top:2px;bottom:2px;border-radius:5px}
+.f-old{background:var(--seg-sys)}
+.f-new{background:var(--accent-2)}
+.rg-plot{position:relative}
+.rg-plot .th{position:absolute;top:-4px;bottom:22px;left:40%;border-left:2px dashed var(--accent)}
+.rg-plot .th span{position:absolute;top:-18px;left:4px;font-weight:650;color:var(--accent);white-space:nowrap}
+.marks{position:relative;height:44px}
+.marks span{position:absolute;top:2px;white-space:nowrap;font-size:12px;line-height:1.3}
+.marks span::before{content:"";position:absolute;top:-6px;left:0;width:2px;height:6px;background:var(--text)}
+.marks .m-lo{right:63.8%;text-align:right}
+.marks .m-lo::before{left:auto;right:0}
+.marks .m-hi{left:47%}
+.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums;border-top:1px solid var(--line);padding-top:4px}
+@media (max-width:960px){.nums{grid-template-columns:1fr 1fr}.num.wide{grid-column:1/-1}}
+@media (max-width:600px){.nums{grid-template-columns:1fr}.num.full{flex-direction:column;align-items:flex-start;gap:6px}}
+
+/* provedores */
+.provs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.prov{display:flex;flex-direction:column;gap:10px}
+.prov-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.prov-h b{font-size:16px}
+.prov dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px}
+.prov dt{color:var(--muted)}
+.prov dd{margin:0;font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere}
+.prov .tagline{font-size:12.5px;color:var(--muted)}
+.tg{font-size:11.5px;font-weight:650;padding:2px 8px;border-radius:999px;border:1px solid var(--line-2);color:var(--muted);white-space:nowrap}
+.tg.acc{border-color:var(--accent);color:var(--accent)}
+.stackrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:32px;align-items:center}
+.stackrow .lb{font-size:13px;color:var(--muted);margin-right:6px;font-weight:600}
+.pkg{font-size:14px;font-weight:600;padding:8px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+.roadmap{margin-top:22px;color:var(--muted);font-size:15px}
+@media (max-width:960px){.provs{grid-template-columns:1fr 1fr}}
+@media (max-width:600px){.provs{grid-template-columns:1fr}}
+
+/* rodapé */
+.foot{border-top:1px solid var(--line);padding:44px 0 56px;color:var(--muted);font-size:14px}
+.foot .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;align-items:center}
+.foot nav{display:flex;flex-wrap:wrap;gap:6px 20px}
+.foot a{color:var(--muted);text-decoration:none}
+.foot a:hover{color:var(--accent);text-decoration:underline}
+.endcta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:30px 32px;box-shadow:var(--shadow)}
+.endcta h2{font-size:clamp(22px,2.6vw,28px)}
+.endcta p{color:var(--muted);margin-top:6px}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#topo" aria-label="Local Memory Assistant, início">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)"/><rect x="7" y="8" width="18" height="3.5" rx="1.75" fill="var(--accent-ink)" opacity=".5"/><rect x="7" y="14.25" width="18" height="3.5" rx="1.75" fill="var(--accent-ink)" opacity=".78"/><rect x="7" y="20.5" width="11" height="3.5" rx="1.75" fill="var(--accent-ink)"/></svg>
+      Local Memory Assistant
+    </a>
+    <nav class="nav" aria-label="Seções">
+      <a href="#turno">O turno</a>
+      <a href="#contexto">Contexto</a>
+      <a href="#consolidador">Consolidador</a>
+      <a href="#busca">Busca</a>
+      <a href="#numeros">Números</a>
+      <a href="#provedores">Provedores</a>
+    </nav>
+    <a class="gh" href="https://github.com/felipewind/local-memory-assistant">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      GitHub
+    </a>
+  </div>
+</header>
+
+<main id="conteudo">
+<section class="hero" id="topo">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">Projeto de estudo · código aberto · MIT</p>
+      <h1>Local Memory Assistant</h1>
+      <p class="lead">Memória em camadas para um modelo pequeno, com cerca de 8 mil tokens de contexto.</p>
+      <p class="sub">Um assistente de conversa em que a memória é um mecanismo próprio, não um prompt gigante: resumo progressivo da conversa, fatos de longo prazo no PostgreSQL com pgvector, busca híbrida, consolidação e esquecimento. Roda com Gemma no LM Studio, ou com Ollama, OpenAI, Gemini, Groq e qualquer API compatível com OpenAI.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/felipewind/local-memory-assistant">
+          <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+          Ver o repositório
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/felipewind/local-memory-assistant/blob/main/docs/arquitetura.md">Ler a arquitetura →</a>
+      </div>
+      <ul class="facts">
+        <li><b>8.192</b> tokens de janela</li>
+        <li><b>6</b> mensagens sempre na íntegra</li>
+        <li><b>≤ 400</b> tokens de memórias por turno</li>
+        <li><b>0</b> memórias apagadas sozinhas</li>
+      </ul>
+    </div>
+    <div class="stack" role="img" aria-label="O prompt de um turno, em camadas: uma mensagem system com instruções, memórias e resumo; depois as mensagens recentes e a pergunta; e 1.024 tokens reservados para a resposta.">
+      <div class="stack-head"><b>O prompt de um turno</b><span>janela de 8.192 tokens</span></div>
+      <div class="sysgroup">
+        <p class="sysgroup-label">uma única mensagem system</p>
+        <div class="layer l-sys"><span class="k">System prompt</span><span class="v">instruções da conversa</span></div>
+        <div class="layer l-mem"><span class="k">Memórias</span><span class="v">até 5 fatos, no máximo 400 tokens</span></div>
+        <div class="layer l-sum"><span class="k">Resumo</span><span class="v">a conversa antiga em até 200 palavras</span></div>
+      </div>
+      <div class="layer l-rec"><span class="k">Recentes</span><span class="v">as mensagens fora do resumo, na íntegra</span></div>
+      <div class="layer l-q"><span class="k">Pergunta</span><span class="v">a mensagem deste turno</span></div>
+      <div class="reserve"><span>reserva da resposta · 1.024</span><i></i></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="camadas" aria-labelledby="camadas-t">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">A ideia</p>
+      <h2 id="camadas-t">Um modelo pequeno não lembra. A memória fica fora dele.</h2>
+      <p class="lead">A cada mensagem o modelo recebe tudo de novo, e uma conversa longa deixa de caber em 8 mil tokens. Em vez de empilhar texto, o projeto separa a memória em camadas, cada uma com um orçamento.</p>
+    </div>
+    <div class="cards">
+      <article class="card">
+        <div class="ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h6"/></svg></div>
+        <h3>Curto prazo: resumo progressivo</h3>
+        <p>Acima de 70% do contexto disponível, o próprio modelo reescreve um resumo das mensagens antigas. As 6 mais recentes ficam na íntegra.</p>
+      </article>
+      <article class="card">
+        <div class="ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg></div>
+        <h3>Longo prazo: fatos com embedding</h3>
+        <p>O modelo extrai uma frase por fato, com natureza, tipo e importância. Um consolidador decide se ela é nova, repetida, um detalhe ou uma contradição.</p>
+      </article>
+      <article class="card">
+        <div class="ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg></div>
+        <h3>Recuperação: busca híbrida</h3>
+        <p>Cosseno no pgvector e full-text em português, fundidos por RRF e filtrados por um limiar medido. Só entra o que ajuda a responder.</p>
+      </article>
+      <article class="card">
+        <div class="ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></div>
+        <h3>Transparência: o prompt exato</h3>
+        <p>“Ver o que foi enviado” remonta o prompt de cada turno. “Pesquisar” mostra como a busca ordenou as memórias, sem gravar nada.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ANIMAÇÃO 1 -->
+<section class="sec" id="turno" aria-labelledby="turno-t">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Animação 1</p>
+      <h2 id="turno-t">O turno, do começo ao fim</h2>
+      <p class="lead">A leitura da conversa e a busca de memórias não dependem uma da outra, então rodam em paralelo. O prompt é montado dentro de um orçamento de tokens, e o trabalho pesado (resumo, extração, consolidação) fica para depois que a resposta já apareceu.</p>
+    </div>
+    <figure class="stage" data-anim="turno" aria-labelledby="turno-cap">
+      <div class="stage-bar">
+        <span class="stage-title" id="turno-cap"><i class="live-dot" aria-hidden="true"></i>Um turno, passo a passo</span>
+        <div class="ctl">
+          <button type="button" data-ctl="toggle"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg><span>Pausar</span></button>
+          <button type="button" data-ctl="restart"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2v3.5H6"/></svg><span>Reiniciar</span></button>
+        </div>
+        <p class="rm-note">Movimento reduzido: estado final.</p>
+      </div>
+      <div class="stage-body">
+        <div class="viz">
+          <div class="turn" role="img" aria-label="Diagrama do turno: a pergunta chega; load_context e retrieve_memories rodam em paralelo; o contexto é montado; o modelo responde em streaming; o turno é gravado; e maintain roda depois.">
+            <div class="node" data-act="0-0">
+              <div class="nlabel"><span>pergunta do usuário</span></div>
+              <div class="q-row"><span class="bubble">Que linguagem eu uso no trabalho?</span></div>
+            </div>
+            <div class="arrow"></div>
+            <div class="par node" data-act="1-4">
+              <span class="par-label">em paralelo</span>
+              <div>
+                <div class="nlabel"><code>load_context</code></div>
+                <div class="chips">
+                  <div class="chip sum" data-show="1">resumo da conversa</div>
+                  <div class="chip msg" data-show="1">mensagens fora do resumo</div>
+                </div>
+                <p class="note">Lidos do banco enquanto a pergunta é codificada.</p>
+              </div>
+              <div>
+                <div class="nlabel"><code>retrieve_memories</code></div>
+                <div class="pipe">
+                  <span data-act="1-1">embedding</span><i>→</i>
+                  <span data-act="2-2">pgvector</span><i>+</i>
+                  <span data-act="2-2">full-text</span><i>→</i>
+                  <span data-act="3-3">RRF</span><i>→</i>
+                  <span data-act="4-4">cosseno ≥ 0,40</span>
+                </div>
+                <div class="cand">
+                  <div class="ok" data-show="4"><span class="mk">✓</span><span class="txt">migrou para Go</span></div>
+                  <div class="ok" data-show="4"><span class="mk">✓</span><span class="txt">trabalha na área de dados</span></div>
+                  <div class="no" data-show="4"><span class="mk">✕</span><span class="txt">gosta de café coado</span><small>abaixo do limiar</small></div>
+                </div>
+              </div>
+            </div>
+            <div class="arrow"></div>
+            <div class="node" data-act="5-9">
+              <div class="nlabel"><code>build_context</code><span>dentro do orçamento de tokens</span></div>
+              <div class="build">
+                <div class="b-sys" data-show="5">system</div>
+                <div class="b-mem" data-show="6">memórias</div>
+                <div class="b-sum" data-show="7">resumo</div>
+                <div class="b-rec" data-show="8">recentes</div>
+                <div class="b-q" data-show="9">pergunta</div>
+              </div>
+              <div class="build-cap"><span>uma mensagem system</span><span>user / assistant alternados</span></div>
+            </div>
+            <div class="arrow"></div>
+            <div class="node" data-act="10-10">
+              <div class="nlabel"><span>o modelo responde em streaming</span></div>
+              <p class="stream" data-typed="Você usa Go no trabalho: pelas suas memórias, você migrou do Python para ele."></p>
+            </div>
+            <div class="arrow"></div>
+            <div class="duo">
+              <div class="node" data-act="11-11">
+                <div class="nlabel"><span>grava o turno, numa transação</span></div>
+                <div class="rows"><span data-show="11">messages +2</span><span data-show="11">turn_contexts +1</span><span data-show="11">last_accessed_at</span></div>
+                <p class="note">Só se a geração terminar: nunca fica pergunta sem resposta.</p>
+              </div>
+              <div class="node" data-act="12-12">
+                <div class="nlabel"><code>maintain</code><span>depois da resposta</span></div>
+                <div class="rows"><span data-show="12">resumo, se &gt; 70%</span><span data-show="12">extração</span><span data-show="12">consolidação</span></div>
+                <p class="note">Uma falha aqui nunca quebra o turno.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <ol class="steps">
+          <li data-act="0-0"><b>A pergunta chega.</b> O serviço lê quem é o dono da conversa: é ele quem decide de quem são as memórias.</li>
+          <li data-act="1-4"><b><code>load_context</code> ∥ <code>retrieve_memories</code>.</b> De um lado, resumo e mensagens recentes; do outro, embedding → pgvector + full-text → RRF → portão de cosseno.</li>
+          <li data-act="5-9"><b>Monta o contexto:</b> system prompt → memórias → resumo → recentes → pergunta, cortando o histórico para caber.</li>
+          <li data-act="10-10"><b>O modelo responde</b> em streaming.</li>
+          <li data-act="11-11"><b>Grava o turno</b> e o retrato do que foi enviado (<code>turn_contexts</code>).</li>
+          <li data-act="12-12"><b><code>maintain</code></b> resume, extrai e consolida, com o usuário já lendo a resposta.</li>
+        </ol>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ANIMAÇÃO 2 -->
+<section class="sec" id="contexto" aria-labelledby="ctx-t">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Animação 2</p>
+      <h2 id="ctx-t">A barra de contexto de 8.192 tokens</h2>
+      <p class="lead">Depois de cada resposta, o serviço mede o contexto usado com a contagem real do servidor. Ao passar de 70% do espaço disponível, as mensagens antigas viram um resumo curto, e a barra encolhe. Nenhuma mensagem sai do banco.</p>
+    </div>
+    <figure class="stage" data-anim="contexto" aria-labelledby="ctx-cap">
+      <div class="stage-bar">
+        <span class="stage-title" id="ctx-cap"><i class="live-dot" aria-hidden="true"></i>Simulação de uma conversa longa</span>
+        <div class="ctl">
+          <button type="button" data-ctl="toggle"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg><span>Pausar</span></button>
+          <button type="button" data-ctl="restart"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2v3.5H6"/></svg><span>Reiniciar</span></button>
+        </div>
+        <p class="rm-note">Movimento reduzido: estado final.</p>
+      </div>
+      <div class="stage-body">
+        <div class="viz">
+          <div role="img" aria-label="Barra de contexto de 8.192 tokens com 1.024 reservados para a resposta e o limite de resumo em 5.017 tokens, 70% dos 7.168 disponíveis. Seis turnos enchem a barra até 5.150 tokens; o resumo substitui os três primeiros turnos e a barra cai para 3.340 tokens. As doze mensagens continuam no banco.">
+            <div class="ctx-top">
+              <div class="meter">
+                <div class="big"><span data-used>0</span> <small style="font-size:.45em;font-weight:600;color:var(--muted)">tokens usados</small></div>
+                <div class="small">de 7.168 disponíveis · limite do resumo ≈ 5.017</div>
+              </div>
+              <span class="pill" data-pill>abaixo do limite</span>
+            </div>
+            <div class="bar-wrap">
+              <div class="bar">
+                <div class="seg s-sys" style="--w:3.66%" data-show="1" title="system prompt"></div>
+                <div class="seg s-mem" style="--w:3.05%" data-show="1" title="memórias"></div>
+                <div class="seg s-sum" style="--w:3.42%" data-show="9" title="resumo"></div>
+                <div class="seg s-t" style="--w:7.57%" data-show="2" data-hide="9">T1</div>
+                <div class="seg s-t" style="--w:9.52%" data-show="3" data-hide="9">T2</div>
+                <div class="seg s-t" style="--w:8.42%" data-show="4" data-hide="9">T3</div>
+                <div class="seg s-t" style="--w:10.38%" data-show="5">T4</div>
+                <div class="seg s-t" style="--w:9.28%" data-show="6">T5</div>
+                <div class="seg s-t" style="--w:10.99%" data-show="7">T6</div>
+                <div class="res" title="reserva da resposta"></div>
+              </div>
+              <div class="thr" data-thr><span>70% ≈ 5.017</span></div>
+              <span class="sum-call" data-show="9">↓ resumo</span>
+            </div>
+            <div class="ticks">
+              <div class="br" style="left:0;width:calc(87.5% - 4px)"><span>7.168 disponíveis</span></div>
+              <div class="br r" style="left:calc(87.5% + 2px);width:calc(12.5% - 2px)"><span>reserva 1.024</span></div>
+            </div>
+            <div class="legend">
+              <span><i style="background:var(--seg-sys)"></i>system prompt</span>
+              <span><i style="background:var(--accent-2)"></i>memórias</span>
+              <span><i style="background:var(--accent)"></i>resumo</span>
+              <span><i style="background:var(--accent-mid)"></i>turno (pergunta + resposta)</span>
+            </div>
+            <div class="db">
+              <div class="db-head"><span><b>No banco</b> · tabela <code>messages</code></span><span>pergunta e resposta de cada turno</span></div>
+              <div class="msgs">
+                <div class="pair" data-show="2" data-old="9"><div class="dots"><i></i><i></i></div>T1</div>
+                <div class="pair" data-show="3" data-old="9"><div class="dots"><i></i><i></i></div>T2</div>
+                <div class="pair" data-show="4" data-old="9"><div class="dots"><i></i><i></i></div>T3</div>
+                <div class="pair" data-show="5"><div class="dots"><i></i><i></i></div>T4</div>
+                <div class="pair" data-show="6"><div class="dots"><i></i><i></i></div>T5</div>
+                <div class="pair" data-show="7"><div class="dots"><i></i><i></i></div>T6</div>
+              </div>
+              <div class="cover" data-show="9">
+                <div>cobertas pelo resumo (<code>summarized_up_to_message_id</code>)</div>
+                <div>6 recentes: vão ao modelo na íntegra</div>
+              </div>
+              <p class="db-note" data-show="10"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>As mensagens antigas continuam no banco. O resumo só marca até onde cobre.</span></p>
+            </div>
+          </div>
+        </div>
+        <ol class="steps">
+          <li data-act="0-0"><b>8.192 tokens de janela.</b> 1.024 ficam reservados para a resposta: sobram 7.168.</li>
+          <li data-act="1-1"><b>System prompt e memórias</b> abrem o contexto.</li>
+          <li data-act="2-7"><b>Cada turno soma</b> a pergunta e a resposta visível.</li>
+          <li data-act="8-8"><b>Passou de 70% do disponível</b> (≈ 5.017 tokens): dispara o resumo.</li>
+          <li data-act="9-9"><b>O modelo reescreve o resumo</b> com as mensagens antigas. As 6 recentes ficam.</li>
+          <li data-act="10-10"><b>A barra encolhe.</b> Nada é apagado: só o marcador do resumo anda.</li>
+        </ol>
+      </div>
+    </figure>
+    <p class="note" style="margin-top:12px">Tamanhos dos turnos ilustrativos; janela, reserva, limite e as 6 recentes são os valores padrão do código.</p>
+  </div>
+</section>
+
+<!-- ANIMAÇÃO 3 -->
+<section class="sec" id="consolidador" aria-labelledby="cons-t">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Animação 3</p>
+      <h2 id="cons-t">O consolidador decide, o código confere</h2>
+      <p class="lead">Antes de gravar, cada memória nova é comparada com as ativas parecidas (cosseno a partir de 0,55). O modelo escolhe entre ADD, UPDATE, SUPERSEDE e NOOP, mas barreiras no código desfazem as decisões que já se mostraram erradas. Nada é apagado: a antiga vira <code>superseded</code>.</p>
+    </div>
+    <figure class="stage wide" data-anim="consolidador" aria-labelledby="cons-cap">
+      <div class="stage-bar">
+        <span class="stage-title" id="cons-cap"><i class="live-dot" aria-hidden="true"></i>Cinco memórias novas, exemplos fictícios</span>
+        <div class="ctl">
+          <button type="button" data-ctl="toggle"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg><span>Pausar</span></button>
+          <button type="button" data-ctl="restart"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.7-4M2.5 2v3.5H6"/></svg><span>Reiniciar</span></button>
+        </div>
+        <p class="rm-note">Movimento reduzido: estado final.</p>
+      </div>
+      <div class="stage-body">
+        <div class="viz">
+          <div role="img" aria-label="Consolidador: cinco memórias novas chegam, uma de cada vez. Cada uma é comparada com as vizinhas guardadas, o modelo decide uma ação e as barreiras do código conferem; a lista de memórias guardadas mostra quais ficam active e quais viram superseded.">
+            <div class="cons">
+              <div class="zone">
+                <h3>Memória nova</h3>
+                <div class="newmem" data-new><span data-new-text></span>
+                  <div class="meta"><span class="tag" data-new-kind></span><span class="tag" data-new-n></span></div>
+                </div>
+              </div>
+              <div class="zone">
+                <h3>Consolidador</h3>
+                <div class="crow" data-c="1"><span class="k">vizinhas ativas, cosseno ≥ 0,55</span><span data-c-nb></span></div>
+                <div class="crow" data-c="2"><span class="k">o modelo decide</span><span data-c-dec></span></div>
+                <div class="crow" data-c="3"><span class="k">barreiras no código</span><span data-c-bar></span></div>
+              </div>
+              <div class="zone z-store">
+                <h3>Memórias guardadas</h3>
+                <div class="store" data-store></div>
+              </div>
+            </div>
+            <div class="rules">
+              <div class="rule" data-rule="kind"><b>Naturezas diferentes</b>UPDATE entre semântica e episódica vira ADD.</div>
+              <div class="rule" data-rule="grow"><b>Crescimento &gt; 1,1×</b>UPDATE que juntou dois fatos vira ADD.</div>
+              <div class="rule" data-rule="bad"><b>Resposta inválida</b>JSON quebrado ou alvo inexistente vira ADD.</div>
+              <div class="rule" data-rule="same"><b>Mesmo texto</b>UPDATE que devolve o texto guardado vira NOOP.</div>
+            </div>
+          </div>
+        </div>
+        <ol class="steps">
+          <li data-act="0-4"><b>NOOP.</b> “usa Python no trabalho” repete uma guardada: nada é gravado.</li>
+          <li data-act="5-9"><b>SUPERSEDE.</b> “migrou para Go” torna “usa Python” falsa; a antiga vira <code>superseded</code>.</li>
+          <li data-act="10-14"><b>UPDATE.</b> O detalhe “área de dados” entra numa memória nova; a antiga vira <code>superseded</code>.</li>
+          <li data-act="15-19"><b>ADD.</b> “usa Docker” não tem vizinha acima de 0,55: entra sem chamar o modelo.</li>
+          <li data-act="20-24"><b>Barreira.</b> O modelo pediu UPDATE entre um acontecimento e um fato duradouro: vira ADD.</li>
+        </ol>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- BUSCA -->
+<section class="sec" id="busca" aria-labelledby="busca-t">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Recuperação</p>
+      <h2 id="busca-t">Busca híbrida: duas listas, um portão</h2>
+      <p class="lead">A cada pergunta, as memórias do dono da conversa são buscadas por significado e por palavras. A fusão decide a ordem; o limiar de cosseno decide quem pode entrar.</p>
+    </div>
+    <div class="hy" role="group" aria-label="Fluxo da busca híbrida">
+      <div class="hy-top">
+        <div class="hy-q">Pergunta</div>
+        <div class="hy-join" aria-hidden="true"></div>
+        <div class="hy-lanes">
+          <div class="box"><b>Por significado</b><span>Embedding com a instrução da tarefa → top 10 por cosseno no pgvector (índice HNSW).</span></div>
+          <div class="box"><b>Por palavras</b><span>Radicais em português, termos ligados por OU → top 10 no full-text (índice GIN).</span></div>
+        </div>
+      </div>
+      <div class="hy-down" aria-hidden="true"></div>
+      <div class="chain">
+        <div class="box"><b>RRF</b><span>Σ 1/(60 + posição) nas duas listas</span></div>
+        <div class="box"><b>× importância × recência</b><span>0,8 a 1,2 · meia-vida de 90 dias, piso 0,5</span></div>
+        <div class="box gate"><b>Portão: cosseno ≥ 0,40</b><span>palavras em comum não abrem a porta</span></div>
+        <div class="box"><b>Top-5</b><span>na ordem do score final</span></div>
+        <div class="box"><b>≤ 400 tokens</b><span>orçamento das memórias no prompt</span></div>
+      </div>
+    </div>
+    <div class="bullets">
+      <p><b>O cosseno abre a porta, o score final ordena.</b> Um piso menor para quem casou por palavras trouxe 1 memória certa a mais e 2 erradas, e ficou de fora.</p>
+      <p><b>A pergunta leva uma instrução, a memória não.</b> O Qwen3-Embedding recebe a tarefa em inglês antes da pergunta; as memórias vão como estão.</p>
+      <p><b>Um índice para todos, sem encolher ninguém.</b> <code>hnsw.iterative_scan = strict_order</code> garante k resultados a quem tem poucas memórias.</p>
+    </div>
+  </div>
+</section>
+
+<!-- NÚMEROS -->
+<section class="sec" id="numeros" aria-labelledby="num-t">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Números medidos</p>
+      <h2 id="num-t">Cada limiar veio de uma medição</h2>
+      <p class="lead">Medidos em novembro de 2026 com Gemma e Qwen3-Embedding no LM Studio, sobre memórias reais, perguntas escritas à mão e cópias descartáveis do banco. Os valores valem para a escala desse modelo; com outro, o projeto traz um script de recalibração.</p>
+    </div>
+    <div class="nums">
+      <article class="card num wide">
+        <div class="v">0,898 <em>→</em> 0,968 <small>AUC</small></div>
+        <h3>Trocar o embedding fez o limiar existir</h3>
+        <p>Com o multilingual-e5-small, tudo ficava entre 0,77 e 0,90, e nenhum corte separava memória certa de errada. Com o Qwen3-Embedding e uma instrução, a faixa se abriu.</p>
+        <div class="range" role="img" aria-label="Faixa dos scores de cosseno, de 0 a 1. e5-small: de 0,77 a 0,90. Qwen3 com instrução: de 0,06 a 0,69, com o limiar em 0,40, a melhor memória certa sempre em 0,47 ou mais e as perguntas sem memória certa em no máximo 0,362.">
+          <div class="rg-plot">
+            <div class="rg-row"><div class="lbl"><b>e5-small</b><span>0,77–0,90</span></div><div class="track"><div class="fill f-old" style="left:77%;width:13%"></div></div></div>
+            <div class="rg-row" style="margin-bottom:6px"><div class="lbl"><b>Qwen3 + instrução</b><span>0,06–0,69</span></div><div class="track"><div class="fill f-new" style="left:6%;width:63%"></div></div></div>
+            <div class="marks"><span class="m-lo">sem memória<br>≤ 0,362</span><span class="m-hi">certa<br>≥ 0,47</span></div>
+            <div class="th"><span>limiar 0,40</span></div>
+          </div>
+          <div class="axis"><span>0</span><span>0,25</span><span>0,50</span><span>0,75</span><span>1</span></div>
+        </div>
+      </article>
+      <article class="card num">
+        <div class="v"><em>0,40</em></div>
+        <h3>Limiar de cosseno da busca</h3>
+        <p>A melhor memória certa ficou sempre em 0,47 ou mais. Nenhuma pergunta sem memória certa passou de 0,362 (“oi, tudo bem?”). Saudações não recebem memórias.</p>
+      </article>
+      <article class="card num">
+        <div class="v">0,566 <small>× ≥ 0,79</small></div>
+        <h3>Contradição × repetição</h3>
+        <p>“usa Python” × “migrou para Go” deu só 0,566; repetições reais, 0,79 ou mais. Um corte alto nunca mandaria a contradição ao modelo: a deduplicação compara a partir de <b>0,55</b>.</p>
+      </article>
+      <article class="card num">
+        <div class="v">29 → 11 <em>→ 15</em></div>
+        <h3>A bola de neve do “Consolidar”</h3>
+        <p>Sem barreiras, o modelo usou UPDATE para colar fatos diferentes: 29 memórias viraram 11, uma com quatro fatos. Com o procedimento no prompt e as barreiras no código, ficaram 15 distintas.</p>
+      </article>
+      <article class="card num">
+        <div class="v"><em>1,1×</em></div>
+        <h3>Teto de crescimento de um UPDATE</h3>
+        <p>A 1,22×, “usa Python” foi diluído numa memória com dois fatos e a contradição nunca chegou ao modelo. Os UPDATEs certos cresceram até 1,1×.</p>
+      </article>
+      <article class="card num full">
+        <div class="v"><em>0</em> <small>apagadas</small></div>
+        <div>
+          <h3 style="margin-top:0">Nada é apagado automaticamente</h3>
+          <p>Repetidas e contraditas viram <code>superseded</code>, apontando para a que ficou; esquecidas viram <code>expired</code>. Todas saem da busca e podem ser reativadas. Um erro do modelo é sempre reversível.</p>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- PROVEDORES -->
+<section class="sec" id="provedores" aria-labelledby="prov-t">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="eyebrow">Provedores e stack</p>
+      <h2 id="prov-t">Local por padrão, nuvem se você quiser</h2>
+      <p class="lead">Conversa e embeddings são escolhidos à parte: dá para conversar com o Gemini e codificar as memórias no LM Studio. Todos falam a API compatível com OpenAI, e o banco guarda vetores de 1024 dimensões.</p>
+    </div>
+    <div class="provs">
+      <article class="card prov">
+        <div class="prov-h"><b>LM Studio</b><span class="tg acc">padrão · local</span></div>
+        <dl><dt>conversa</dt><dd>google/gemma-4-e4b</dd><dt>embedding</dt><dd>text-embedding-qwen3-embedding-0.6b</dd></dl>
+        <span class="tagline">Limiares 0,40 / 0,55 medidos.</span>
+      </article>
+      <article class="card prov">
+        <div class="prov-h"><b>Ollama</b><span class="tg">local</span></div>
+        <dl><dt>conversa</dt><dd>gemma4:e4b</dd><dt>embedding</dt><dd>qwen3-embedding:0.6b</dd></dl>
+        <span class="tagline">Mesmo modelo de embedding, outra quantização.</span>
+      </article>
+      <article class="card prov">
+        <div class="prov-h"><b>OpenAI</b><span class="tg">nuvem</span></div>
+        <dl><dt>conversa</dt><dd>gpt-5-nano</dd><dt>embedding</dt><dd>text-embedding-3-small</dd></dl>
+        <span class="tagline">Vetores cortados em 1024 dimensões.</span>
+      </article>
+      <article class="card prov">
+        <div class="prov-h"><b>Gemini</b><span class="tg">nuvem</span></div>
+        <dl><dt>conversa</dt><dd>gemini-3.5-flash-lite</dd><dt>embedding</dt><dd>gemini-embedding-2</dd></dl>
+        <span class="tagline">Tem plano gratuito, com limites.</span>
+      </article>
+      <article class="card prov">
+        <div class="prov-h"><b>Groq</b><span class="tg">nuvem</span></div>
+        <dl><dt>conversa</dt><dd>openai/gpt-oss-20b</dd><dt>embedding</dt><dd>de outro provedor</dd></dl>
+        <span class="tagline">Só conversa: não tem embeddings.</span>
+      </article>
+      <article class="card prov">
+        <div class="prov-h"><b>Compatível com OpenAI</b><span class="tg">qualquer</span></div>
+        <dl><dt>conversa</dt><dd>CHAT_MODEL</dd><dt>embedding</dt><dd>EMBED_MODEL</dd></dl>
+        <span class="tagline">Mistral, OpenRouter e outros, pelo <code>.env</code>.</span>
+      </article>
+    </div>
+    <p class="roadmap">Fora do LM Studio, os limiares são estimativas: <code>scripts/calibrar.py</code> mede os do seu modelo. Ao trocar o embedding, as memórias antigas ficam fora da busca até serem reindexadas; vetores de modelos diferentes nunca são comparados.</p>
+    <div class="stackrow">
+      <span class="lb">Stack</span>
+      <span class="pkg">Python</span><span class="pkg">Streamlit</span><span class="pkg">PostgreSQL + pgvector</span><span class="pkg">SQLAlchemy</span><span class="pkg">Alembic</span>
+    </div>
+    <p class="roadmap">Próximos passos: o turno em LangGraph (as funções já estão cortadas como nós), recuperação condicional, FastAPI na frente do serviço e um servidor MCP para expor a memória.</p>
+  </div>
+</section>
+
+<section class="sec" aria-labelledby="fim-t">
+  <div class="wrap">
+    <div class="endcta">
+      <div>
+        <h2 id="fim-t">Rode em 5 minutos</h2>
+        <p>Docker para o banco e um provedor de modelos: o LM Studio, o Ollama ou uma chave de nuvem.</p>
+      </div>
+      <div class="cta" style="margin-top:0">
+        <a class="btn btn-primary" href="https://github.com/felipewind/local-memory-assistant#rodar-em-5-minutos">Ver o README</a>
+        <a class="btn btn-ghost" href="https://github.com/felipewind/local-memory-assistant/blob/main/docs/arquitetura.md">Arquitetura e medições</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <span>Local Memory Assistant · por <a href="https://github.com/felipewind">felipewind</a></span>
+    <nav aria-label="Links do projeto">
+      <a href="https://github.com/felipewind/local-memory-assistant">Repositório</a>
+      <a href="https://github.com/felipewind/local-memory-assistant#readme">README</a>
+      <a href="https://github.com/felipewind/local-memory-assistant/blob/main/docs/arquitetura.md">Arquitetura</a>
+      <a href="https://github.com/felipewind/local-memory-assistant/blob/main/LICENSE">Licença MIT</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var fmt = function(n){ return n.toLocaleString("pt-BR"); };
+
+  function Player(fig, durations, hook){
+    this.fig = fig; this.d = durations; this.hook = hook || function(){};
+    this.i = 0; this.timers = []; this.playing = false; this.userPaused = false; this.visible = false;
+    this.toggleBtn = fig.querySelector('[data-ctl="toggle"]');
+    var self = this;
+    this.toggleBtn.addEventListener("click", function(){
+      if (self.playing){ self.userPaused = true; self.pause(); }
+      else { self.userPaused = false; self.play(); }
+    });
+    fig.querySelector('[data-ctl="restart"]').addEventListener("click", function(){
+      self.userPaused = false; self.pause(); self.i = 0; self.play();
+    });
+  }
+  Player.prototype.last = function(){ return this.d.length - 1; };
+  Player.prototype.render = function(i){
+    this.i = i;
+    var f = this.fig;
+    f.querySelectorAll("[data-show]").forEach(function(n){ n.classList.toggle("on", i >= +n.dataset.show); });
+    f.querySelectorAll("[data-hide]").forEach(function(n){ n.classList.toggle("off", i >= +n.dataset.hide); });
+    f.querySelectorAll("[data-old]").forEach(function(n){ n.classList.toggle("old", i >= +n.dataset.old); });
+    f.querySelectorAll("[data-act]").forEach(function(n){
+      var r = n.dataset.act.split("-"), a = +r[0], b = +r[1];
+      n.classList.toggle("act", i >= a && i <= b);
+      n.classList.toggle("done", i > b);
+    });
+    this.hook(i, this);
+  };
+  Player.prototype.later = function(fn, ms){ this.timers.push(setTimeout(fn, ms)); };
+  Player.prototype.clear = function(){ this.timers.forEach(clearTimeout); this.timers = []; };
+  Player.prototype.step = function(){
+    var self = this;
+    this.clear();
+    this.render(this.i);
+    this.later(function(){
+      if (self.i >= self.last()){
+        self.fig.classList.add("fading");
+        self.later(function(){ self.i = 0; self.fig.classList.remove("fading"); self.step(); }, 420);
+      } else { self.i += 1; self.step(); }
+    }, this.d[this.i]);
+  };
+  Player.prototype.setBtn = function(){
+    var s = this.toggleBtn.querySelector("span");
+    s.textContent = this.playing ? "Pausar" : "Continuar";
+    this.toggleBtn.querySelector("svg").innerHTML = this.playing
+      ? '<rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/>'
+      : '<path d="M4 2.5v11l9.5-5.5z"/>';
+    this.fig.classList.toggle("playing", this.playing);
+  };
+  Player.prototype.play = function(){
+    if (this.playing || reduce.matches) return;
+    this.playing = true; this.setBtn(); this.step();
+  };
+  Player.prototype.pause = function(){
+    this.playing = false; this.clear(); this.fig.classList.remove("fading"); this.setBtn();
+  };
+  Player.prototype.showFinal = function(){
+    this.pause(); this.render(this.last());
+  };
+
+  /* ---------- animação 1: o turno ---------- */
+  function hookTurno(i, p){
+    var el = p.fig.querySelector("[data-typed]"), full = el.dataset.typed;
+    if (i < 10){ el.textContent = ""; return; }
+    if (i > 10 || !p.playing){ el.textContent = full; return; }
+    var words = full.split(" "), k = 0;
+    el.innerHTML = '<span></span><i class="caret"></i>';
+    var span = el.firstChild, per = Math.floor((p.d[10] - 500) / words.length);
+    (function tick(){
+      k += 1; span.textContent = words.slice(0, k).join(" ");
+      if (k < words.length) p.later(tick, per);
+    })();
+  }
+
+  /* ---------- animação 2: a barra de contexto ---------- */
+  var USED = [0, 550, 1170, 1950, 2640, 3490, 4250, 5150, 5150, 3340, 3340];
+  function hookContexto(i, p){
+    var f = p.fig;
+    f.querySelector("[data-used]").textContent = fmt(USED[i]);
+    var pill = f.querySelector("[data-pill]");
+    pill.classList.toggle("hot", i === 8);
+    pill.classList.toggle("cool", i >= 9);
+    pill.textContent = i < 8 ? "abaixo do limite" : i === 8 ? "passou de 70%: resumir" : "resumido";
+    f.querySelector("[data-thr]").classList.toggle("hit", i === 8);
+  }
+
+  /* ---------- animação 3: o consolidador ---------- */
+  var MEMS = [
+    {t:"O usuário usa Python", k:"semântica", add:-1, sup:9, by:3},
+    {t:"O usuário trabalha na Acme Logística", k:"semântica", add:-1, sup:14, by:4},
+    {t:"O usuário migrou para Go", k:"semântica", add:9},
+    {t:"O usuário trabalha na área de dados da Acme Logística", k:"semântica", add:14},
+    {t:"O usuário usa Docker", k:"semântica", add:19},
+    {t:"O usuário foi a um meetup de Go em março de 2026", k:"episódica", add:24}
+  ];
+  var ARR = [
+    {t:"O usuário usa Python no trabalho", k:"semântica",
+     nb:"“O usuário usa Python”",
+     dec:'<span class="badge">NOOP</span> uma guardada já diz o mesmo',
+     bar:"nada a conferir: nada é gravado"},
+    {t:"O usuário migrou para Go", k:"semântica",
+     nb:"“O usuário usa Python” · cosseno 0,566",
+     dec:'<span class="badge">SUPERSEDE</span> a nova torna a antiga falsa',
+     bar:"aceito: grava a nova, #1 vira superseded"},
+    {t:"O usuário trabalha na área de dados da Acme Logística", k:"semântica",
+     nb:"“O usuário trabalha na Acme Logística”",
+     dec:'<span class="badge">UPDATE</span> mesmo fato, com um detalhe a mais',
+     bar:"mesma natureza ✓ · texto juntado 1,0× a maior, teto 1,1× ✓", rule:"grow"},
+    {t:"O usuário usa Docker", k:"semântica",
+     nb:"nenhuma",
+     dec:'<span class="badge">ADD</span> direto, sem chamar o modelo',
+     bar:"nada a conferir: grava a nova"},
+    {t:"O usuário foi a um meetup de Go em março de 2026", k:"episódica",
+     nb:"“O usuário migrou para Go” (semântica)",
+     dec:'<span class="badge">UPDATE</span> pedido pelo modelo',
+     bar:'<span class="badge ghost">UPDATE</span> → <span class="badge">ADD</span> naturezas diferentes', rule:"kind"}
+  ];
+  function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+  function hookCons(i, p){
+    var f = p.fig, a = Math.min(Math.floor(i / 5), 4), ph = i - a * 5, cur = ARR[a];
+    var nm = f.querySelector("[data-new]");
+    f.querySelector("[data-new-text]").textContent = cur.t;
+    f.querySelector("[data-new-kind]").textContent = cur.k;
+    f.querySelector("[data-new-n]").textContent = (a + 1) + " de 5";
+    if (ph === 0 && p.playing){ nm.classList.add("enter"); void nm.offsetWidth; nm.classList.remove("enter"); }
+    var vals = [cur.nb, cur.dec, cur.bar];
+    f.querySelectorAll("[data-c]").forEach(function(row, j){
+      var n = j + 1, shown = ph >= n;
+      row.classList.toggle("wait", !shown);
+      row.classList.toggle("now", ph === n);
+      row.lastElementChild.innerHTML = shown ? vals[j] : "…";
+    });
+    f.querySelectorAll("[data-rule]").forEach(function(r){
+      r.classList.toggle("hit", ph >= 3 && cur.rule === r.dataset.rule);
+    });
+    var html = "";
+    MEMS.forEach(function(m, j){
+      var sup = m.sup !== undefined && i >= m.sup;
+      html += '<div class="mrow' + (i < m.add ? " pending" : "") + (sup ? " sup" : "") + (i === m.add ? " fresh" : "") + '"' + (i < m.add ? ' aria-hidden="true"' : "") + '>' +
+        '<span class="id">#' + (j + 1) + '</span><span class="txt">' + esc(m.t) + '</span>' +
+        '<span class="st"><span class="status">' + (sup ? "superseded" : "active") + '</span>' +
+        '<span>' + m.k + '</span>' + (sup ? '<span>→ substituída por #' + m.by + '</span>' : "") + '</span></div>';
+    });
+    f.querySelector("[data-store]").innerHTML = html;
+  }
+
+  var players = [];
+  function setup(name, durations, hook){
+    var fig = document.querySelector('[data-anim="' + name + '"]');
+    if (!fig) return;
+    var p = new Player(fig, durations, hook);
+    players.push(p);
+    if (reduce.matches){ fig.classList.add("rm"); p.showFinal(); }
+    else p.render(0);
+  }
+
+  var consD = [];
+  for (var k = 0; k < 5; k++) consD.push(1300, 1400, 1600, 1700, 1900);
+  consD.push(3500);
+
+  setup("turno", [1700,1300,1300,1100,1800,600,600,600,600,1000,3400,1900,2600,3500], hookTurno);
+  setup("contexto", [2000,1500,1100,1100,1100,1100,1100,1200,2200,2600,4000], hookContexto);
+  setup("consolidador", consD, hookCons);
+
+  function autoplay(p){
+    if (reduce.matches || p.userPaused || !p.visible) return;
+    p.play();
+  }
+  if ("IntersectionObserver" in window){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        var p = players.filter(function(x){ return x.fig === e.target; })[0];
+        if (!p) return;
+        p.visible = e.isIntersecting;
+        if (e.isIntersecting) autoplay(p); else if (p.playing) p.pause();
+      });
+    }, {threshold: 0.3});
+    players.forEach(function(p){ io.observe(p.fig); });
+  } else {
+    players.forEach(function(p){ p.visible = true; autoplay(p); });
+  }
+
+  var onChange = function(){
+    players.forEach(function(p){
+      if (reduce.matches){ p.fig.classList.add("rm"); p.showFinal(); }
+      else { p.fig.classList.remove("rm"); p.render(0); autoplay(p); }
+    });
+  };
+  if (reduce.addEventListener) reduce.addEventListener("change", onChange);
+  document.addEventListener("visibilitychange", function(){
+    players.forEach(function(p){
+      if (document.hidden){ if (p.playing) p.pause(); }
+      else autoplay(p);
+    });
+  });
+})();
+</script>
+</body>
+</html>

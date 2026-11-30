@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-memory-assistant"
+version = "0.1.0"
+description = "Assistente de conversa com memória em camadas para modelos pequenos: resumo progressivo, memórias de longo prazo (PostgreSQL + pgvector), busca híbrida e consolidação. LM Studio, Ollama, OpenAI, Gemini, Groq"
+requires-python = ">=3.12"
+dependencies = [
+    "openai>=1.40",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "pgvector>=0.3",
+    "alembic>=1.13",
+    "pydantic-settings>=2.4",
+    "streamlit>=1.38",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

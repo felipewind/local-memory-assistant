@@ -1,0 +1,20 @@
+# Fora da imagem: ambiente local, segredos, notas e o que só serve ao desenvolvimento.
+.venv/
+.git/
+.github/
+.local/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+docs/
+tests/
+scripts/
+README.md
+README.en.md
+docker-compose.yml
+Dockerfile
+.dockerignore
