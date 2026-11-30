@@ -158,10 +158,12 @@ def _prompt(transcript: str, today: date) -> list[dict[str, str]]:
     ]
 
 
-def transcript_budget(context_window: int, ratio: float = 1.0) -> int:
+def transcript_budget(
+    context_window: int, ratio: float = 1.0, max_tokens: int = EXTRACTION_MAX_TOKENS
+) -> int:
     """Tokens que sobram para a transcrição: janela − teto da resposta − o resto do prompt."""
     fixed = estimate_messages(_prompt("", date.today()), ratio)
-    return max(MIN_TRANSCRIPT_BUDGET, context_window - EXTRACTION_MAX_TOKENS - fixed - 100)
+    return max(MIN_TRANSCRIPT_BUDGET, context_window - max_tokens - fixed - 100)
 
 
 def batches(messages: list[Message], budget: int, ratio: float = 1.0) -> list[list[Message]]:
@@ -186,14 +188,19 @@ def batches(messages: list[Message], budget: int, ratio: float = 1.0) -> list[li
 
 
 def extract(
-    llm: LLM, messages: list[Message], today: date, budget: int, ratio: float = 1.0
+    llm: LLM,
+    messages: list[Message],
+    today: date,
+    budget: int,
+    ratio: float = 1.0,
+    max_tokens: int = EXTRACTION_MAX_TOKENS,
 ) -> list[ExtractedMemory] | None:
     transcript = format_transcript(messages)
     max_chars = int(budget * CHARS_PER_TOKEN / ratio)
     if len(transcript) > max_chars:  # um turno sozinho maior que o orçamento: corta o fim
         transcript = transcript[:max_chars] + "…"
     reply = llm.complete(
-        _prompt(transcript, today), max_tokens=EXTRACTION_MAX_TOKENS, response_format=RESPONSE_FORMAT
+        _prompt(transcript, today), max_tokens=max_tokens, response_format=RESPONSE_FORMAT
     )
     return parse(reply)
 
@@ -215,6 +222,7 @@ def _plan(
     dedup: Dedup | None,
     report: ExtractionReport,
     embedding_model: str,
+    max_tokens: int,
 ) -> list[_Planned]:
     """Fase 1: decide o destino de cada memória extraída do lote. Só lê o banco; todas as
     chamadas ao provedor acontecem aqui, e uma falha sobe sem nada ter sido gravado.
@@ -252,7 +260,7 @@ def _plan(
             )
             if score >= dedup.min_similarity and m.id not in retired_ids
         ]
-        decision = consolidator.decide(llm, item.content, item.kind, neighbors)
+        decision = consolidator.decide(llm, item.content, item.kind, neighbors, max_tokens)
         report.consolidation_calls += decision.asked_model
         if decision.fallback:
             report.fallbacks.append(f"{item.content} — {decision.fallback}")
@@ -304,6 +312,7 @@ def extract_pending(
     forgetting: Forgetting | None = None,
     *,
     embedding_model: str,
+    max_tokens: int = EXTRACTION_MAX_TOKENS,
 ) -> ExtractionReport:
     """Extrai memórias das mensagens ainda não lidas da conversa, até up_to_id (inclusive;
     None = até a última), e as consolida com as já guardadas (dedup). As memórias gravam
@@ -314,16 +323,16 @@ def extract_pending(
     messages = repo.list_messages(
         session, conversation.id, after_id=conversation.extracted_up_to_message_id, up_to_id=up_to_id
     )
-    budget = transcript_budget(context_window, ratio)
+    budget = transcript_budget(context_window, ratio, max_tokens)
     for batch in batches(messages, budget, ratio):
         partial = ExtractionReport()
         try:
-            found = extract(llm, batch, today or date.today(), budget, ratio)
+            found = extract(llm, batch, today or date.today(), budget, ratio, max_tokens)
             if found is None:
                 report.error = "a resposta do modelo não é um JSON de memórias válido"
                 return report
             embeddings = llm.embed([m.content for m in found], "passage")
-            planned = _plan(session, llm, conversation, found, embeddings, dedup, partial, embedding_model)
+            planned = _plan(session, llm, conversation, found, embeddings, dedup, partial, embedding_model, max_tokens)
         except Exception as e:  # provedor fora, modelo de embeddings ausente…
             report.error = f"{type(e).__name__}: {e}"
             return report

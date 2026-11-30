@@ -304,7 +304,9 @@ class ChatService:
                     if m.id in seen and score >= dedup.min_similarity
                 ][: dedup.neighbors]
             try:
-                decision = consolidator.decide(self.llm, content, kind, neighbors)
+                decision = consolidator.decide(
+                    self.llm, content, kind, neighbors, self.settings.extraction_max_tokens
+                )
                 merged_embedding = (
                     self.llm.embed([decision.content], "passage")[0] if decision.action == "UPDATE" else None
                 )
@@ -522,6 +524,7 @@ class ChatService:
             return extractor.extract_pending(
                 session, self.llm, conversation, up_to_id, context_window, self.token_ratio,
                 dedup=self.dedup, forgetting=self.forgetting, embedding_model=self.embedding_model,
+                max_tokens=self.settings.extraction_max_tokens,
             )
 
     @property
@@ -684,7 +687,9 @@ class ChatService:
             return False
         with self.session_factory.begin() as session:
             state = working.load_state(session, conversation_id)
-            summarized = working.summarize(session, self.llm, state, self.settings.keep_recent_messages)
+            summarized = working.summarize(
+                session, self.llm, state, self.settings.keep_recent_messages, self.settings.summary_max_tokens
+            )
             summarized_up_to = state.conversation.summarized_up_to_message_id
         turn.summarized = summarized
         if summarized:

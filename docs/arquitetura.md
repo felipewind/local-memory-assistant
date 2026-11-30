@@ -356,7 +356,7 @@ A extração e a consolidação rodam depois que o usuário viu a resposta, ou e
 
 ### Sobre o modelo
 
-- **O Gemma raciocina antes de responder.** O raciocínio chega em `reasoning_content`, separado de `content`, e conta no `max_tokens` e no `usage.completion_tokens`. Um teto apertado devolve `content` vazio. Por isso `SUMMARY_MAX_TOKENS` e `EXTRACTION_MAX_TOKENS` são 2000, e o tamanho da saída é controlado pelo prompt.
+- **O Gemma raciocina antes de responder.** O raciocínio chega em `reasoning_content`, separado de `content`, e conta no `max_tokens` e no `usage.completion_tokens`. Um teto apertado devolve `content` vazio. Por isso `SUMMARY_MAX_TOKENS` e `EXTRACTION_MAX_TOKENS` são 2000, e o tamanho da saída é controlado pelo prompt. São configuráveis (`SUMMARY_MAX_TOKENS`, `EXTRACTION_MAX_TOKENS`): o `gpt-5-nano` gasta ~3300 tokens raciocinando na extração e devolve `content` vazio com 2000, então com ele use 8000 e `CONTEXT_WINDOW_OVERRIDE` maior.
 - **`response_format` com JSON Schema funciona** com este modelo: o JSON vem em `content`, e o raciocínio fica à parte. Para os provedores que não o aceitam, o cliente desce de modo sozinho.
 - **A lista do que não guardar importa.** Sem ela, o modelo extrai memórias de trocas triviais. Reteste contra o modelo real a cada mudança em `prompts.EXTRACTOR_SYSTEM` e `prompts.CONSOLIDATOR_SYSTEM`.
 - **Nada é apagado automaticamente.** Um erro do modelo é sempre reversível.

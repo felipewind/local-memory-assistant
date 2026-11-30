@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     keep_recent_messages: int = 6
     response_reserve_tokens: int = 1024
     context_window_override: int | None = None
+    # Teto de tokens das chamadas de resumo e de extração. O raciocínio conta nele: o Gemma
+    # cabe em 2000, mas modelos que raciocinam mais (gpt-5-nano, ~3300) devolvem content vazio.
+    # Subir exige janela maior (CONTEXT_WINDOW_OVERRIDE), pois o extrator a desconta do lote.
+    summary_max_tokens: int = 2000
+    extraction_max_tokens: int = 2000
 
     # Memória de longo prazo.
     memory_candidates: int = 10  # buscadas em cada lista (embedding e palavras) antes da fusão

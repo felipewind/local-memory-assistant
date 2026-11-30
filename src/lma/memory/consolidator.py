@@ -99,7 +99,13 @@ def prompt(content: str, kind: str, neighbors: list[Neighbor]) -> list[dict[str,
     return [{"role": "system", "content": prompts.CONSOLIDATOR_SYSTEM}, {"role": "user", "content": user}]
 
 
-def decide(llm: LLM, content: str, kind: str, neighbors: list[Neighbor]) -> Decision:
+def decide(
+    llm: LLM,
+    content: str,
+    kind: str,
+    neighbors: list[Neighbor],
+    max_tokens: int = CONSOLIDATION_MAX_TOKENS,
+) -> Decision:
     """O que fazer com a memória nova, dadas as vizinhas (já filtradas pelo limiar, da mais
     para a menos parecida)."""
     if not neighbors:
@@ -108,7 +114,7 @@ def decide(llm: LLM, content: str, kind: str, neighbors: list[Neighbor]) -> Deci
         if normalized(nb.content) == normalized(content):
             return Decision("NOOP", nb)
     reply = llm.complete(
-        prompt(content, kind, neighbors), max_tokens=CONSOLIDATION_MAX_TOKENS, response_format=RESPONSE_FORMAT
+        prompt(content, kind, neighbors), max_tokens=max_tokens, response_format=RESPONSE_FORMAT
     )
     decision = parse(reply, neighbors)
     if decision is None:

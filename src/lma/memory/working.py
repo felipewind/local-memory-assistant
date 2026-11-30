@@ -51,7 +51,13 @@ def split_for_summary(messages: list[Message], keep_recent: int) -> tuple[list[M
     return messages[:cut], messages[cut:]
 
 
-def summarize(session: Session, llm: LLM, state: ConversationState, keep_recent: int) -> bool:
+def summarize(
+    session: Session,
+    llm: LLM,
+    state: ConversationState,
+    keep_recent: int,
+    max_tokens: int = SUMMARY_MAX_TOKENS,
+) -> bool:
     """Incorpora as mensagens antigas ao resumo. Devolve False se não havia o que resumir."""
     old, _recent = split_for_summary(state.messages, keep_recent)
     if not old:
@@ -67,7 +73,7 @@ def summarize(session: Session, llm: LLM, state: ConversationState, keep_recent:
                 ),
             },
         ],
-        max_tokens=SUMMARY_MAX_TOKENS,
+        max_tokens=max_tokens,
     )
     if not new_summary:
         return False  # resposta vazia: melhor manter as mensagens no contexto do que perdê-las
